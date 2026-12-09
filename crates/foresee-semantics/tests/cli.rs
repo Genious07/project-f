@@ -1,11 +1,27 @@
 use serde_json::Value;
 use std::{
     fs,
+    io::{self, ErrorKind},
     path::PathBuf,
     process::{Command, Output},
     sync::atomic::{AtomicUsize, Ordering},
 };
 static NEXT: AtomicUsize = AtomicUsize::new(0);
+// Some Linux runners transiently report ETXTBSY after copying the test
+// executable. Retry only this failed spawn; never retry a running compiler,
+// a nonzero exit, or another IO error. Keep the wait strictly bounded.
+fn retry_busy_spawn<T>(mut attempt: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    for retry in 0..10 {
+        match attempt() {
+            Err(error) if error.kind() == ErrorKind::ExecutableFileBusy && retry < 9 => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            result => return result,
+        }
+    }
+    unreachable!("final attempt always returns")
+}
+
 struct Workspace(PathBuf);
 impl Workspace {
     fn new() -> Self {
@@ -29,13 +45,15 @@ impl Workspace {
         Self(root)
     }
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(self.0.join("compiler"))
-            .args(args)
-            .current_dir(&self.0)
-            .env_clear()
-            .env("PATH", "")
-            .output()
-            .unwrap()
+        retry_busy_spawn(|| {
+            Command::new(self.0.join("compiler"))
+                .args(args)
+                .current_dir(&self.0)
+                .env_clear()
+                .env("PATH", "")
+                .output()
+        })
+        .unwrap()
     }
     fn no_temps(&self) {
         assert!(!fs::read_dir(&self.0).unwrap().any(|entry| entry
@@ -197,4 +215,41 @@ fn human_diagnostics_escape_control_characters_in_paths() {
     assert!(String::from_utf8(output.stderr)
         .unwrap()
         .contains("bad\\nname.fore"));
+}
+
+#[test]
+fn busy_spawn_retry_stops_after_success() {
+    let mut calls = 0;
+    let result = retry_busy_spawn(|| {
+        calls += 1;
+        if calls == 1 {
+            Err(io::Error::from(ErrorKind::ExecutableFileBusy))
+        } else {
+            Ok(42)
+        }
+    });
+    assert_eq!(result.unwrap(), 42);
+    assert_eq!(calls, 2);
+}
+
+#[test]
+fn busy_spawn_retry_is_bounded() {
+    let mut calls = 0;
+    let result = retry_busy_spawn::<()>(|| {
+        calls += 1;
+        Err(io::Error::from(ErrorKind::ExecutableFileBusy))
+    });
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::ExecutableFileBusy);
+    assert_eq!(calls, 10);
+}
+
+#[test]
+fn other_spawn_failures_are_not_retried() {
+    let mut calls = 0;
+    let result = retry_busy_spawn::<()>(|| {
+        calls += 1;
+        Err(io::Error::from(ErrorKind::PermissionDenied))
+    });
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::PermissionDenied);
+    assert_eq!(calls, 1);
 }

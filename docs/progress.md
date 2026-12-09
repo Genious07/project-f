@@ -7,6 +7,7 @@ Implemented on 9 December 2026.
 - Added a disposable logical-restore exercise with real pg_dump/pg_restore and SQLite journal backup, deleting the original database before recovery.
 - Verified complete-backup recovery, conservative handling of an older backup, target-identity rejection, and transactional rejection of a truncated archive. Repeated reconciliation never changes restored data or receipts.
 - Added two portable journal backup tests, including committed WAL state with a pending writer. CI now retains dump/journal artifacts and a checksum/provenance summary.
+- CI exposed recurring Linux ETXTBSY failures when launching copied compiler test binaries. The test harness now retries only that pre-execution error with a fixed bound; three tests cover eventual success, exhaustion, and non-retryable errors. Production execution is unchanged.
 
 Local validation: all four database scenarios passed on PostgreSQL 18.4. The regular suite contains 243 tests, with six Linux-only checks skipped on macOS. Exact-commit local rehearsal and hosted CI remain required before completion. This is a logical restore exercise with stopped writers, not production backup scheduling, point-in-time recovery, restored role/grant validation, or an RTO/RPO guarantee.
 

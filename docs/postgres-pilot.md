@@ -47,3 +47,7 @@ Use the optional `--image` argument to select an official PostgreSQL 18 minor ta
 Five trials each repair 100 and 500 synthetic rows using one candidate. Every trial verifies a single revision/receipt, correct arithmetic, denied source/receipt/identity changes under the runtime login, offline reproduction, and two read-only reconciliations. A separate four-worker contest uses the same base snapshot with distinct operation IDs, requiring one applied result and three stale receipts. Four subsequent retries of the winner must be idempotent, retaining one revision increment and four total receipts.
 
 Timing records separate snapshot, CLI run, and CLI replay durations and preserve each raw sample. CLI timings include Python startup. The reported p95 is the nearest-rank statistic; with only five samples it is the maximum, not a reliable production tail estimate. Passing means the functional checks succeeded. No latency SLA was chosen or certified. Source commit, dirty-worktree status, host architecture, Python/Docker/server versions, and cleanup completion are captured for review.
+
+## Backup and restore acceptance
+
+The [logical restore rehearsal](postgres-restore.md) now exercises complete and older backups after deleting the original database, rejects a changed target identity, and verifies truncated-archive failure. It preserves synthetic dump/journal evidence and never retries an unresolved operation. This closes the local logical-restore acceptance case; production recovery objectives and off-site backup operations remain outside the pilot.

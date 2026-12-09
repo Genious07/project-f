@@ -24,7 +24,7 @@ from foresee.postgres import PostgresCatalog
 from foresee.postgres_fixture import PostgresFixture
 from foresee.project import SOURCE
 from foresee.runtime import Runtime
-from postgres_fault_proxy import CommitProxy
+from tools.postgres_fault_proxy import CommitProxy
 
 
 class FaultHarnessError(Exception):
